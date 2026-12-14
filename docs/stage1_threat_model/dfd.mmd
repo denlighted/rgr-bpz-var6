@@ -1,0 +1,62 @@
+%% Діаграма потоків даних (DFD-1) для вебзастосунку django.nV (Task Manager)
+%% Варіант 6 — Профіль аудиту: контроль доступу
+flowchart LR
+    E1(["E1: Анонімний користувач<br/>(Браузер)"]):::ext
+    E2(["E2: Автентифікований користувач<br/>(team_member / project_manager)"]):::ext
+    E3(["E3: Адміністратор<br/>(admin_g / superuser)"]):::ext
+    E4(["E4: Поштовий шлюз SMTP<br/>(localhost:1025)"]):::ext
+
+    subgraph TB1["Межа довіри TB1: Ізольований контейнер застосунку (127.0.0.1:8000)"]
+        P1["P1: Автентифікація, реєстрація<br/>та керування сесіями/профілем<br/>(login, register, profile_by_id, reset_password)"]
+
+        subgraph TB2["Межа довіри TB2: Логічне розмежування прав і ролей"]
+            P2["P2: Керування проєктами,<br/>задачами та нотатками<br/>(project_*, task_*, note_*, search)"]
+            P3["P3: Обробка файлів<br/>(upload, download, store_uploaded_file)"]
+            P4["P4: Адміністрування груп,<br/>призначень і налаштувань<br/>(manage_groups, manage_projects, settings)"]
+        end
+    end
+
+    subgraph TB3["Межа довіри TB3: Локальні сховища контейнера"]
+        D1[("D1: БД SQLite<br/>(db.sqlite3)")]:::store
+        D2[("D2: Файлове сховище<br/>(static/taskManager/uploads)")]:::store
+        D3[("D3: Конфігурація і секрети<br/>(settings.py, ENV/META)")]:::store
+    end
+
+    %% Потоки через TB1 (клієнт <-> застосунок)
+    E1 -->|"HTTP: логін / реєстрація / скидання пароля"| P1
+    P1 -->|"HTTP: HTML + sessionid cookie (signed_cookies)"| E1
+
+    E2 -->|"HTTP + Cookie: CRUD проєктів, задач, нотаток"| P2
+    P2 -->|"HTTP: HTML-сторінки проєктів і задач"| E2
+    E2 -->|"HTTP + Cookie: редагування профілю"| P1
+    E2 -->|"HTTP + Cookie: завантаження/вивантаження файлів"| P3
+    P3 -->|"HTTP: вміст файлу (attachment)"| E2
+
+    E3 -->|"HTTP + Cookie: керування групами, правами, settings"| P4
+    P4 -->|"HTTP: статуси змін, request.META"| E3
+
+    %% Внутрішні потоки (контекст сесії)
+    P1 -.->|"контекст request.user / groups"| P2
+    P1 -.->|"контекст request.user / groups"| P3
+    P1 -.->|"контекст request.user / perms"| P4
+
+    %% Потоки через TB3 (застосунок <-> сховища)
+    P1 -->|"ORM SQL: читання/запис User, UserProfile"| D1
+    D1 -->|"дані облікових записів, MD5-хеші, токени"| P1
+    P1 -->|"читання SECRET_KEY, PASSWORD_HASHERS"| D3
+
+    P2 -->|"ORM SQL: CRUD Project, Task, Notes"| D1
+    D1 -->|"записи проєктів, задач, нотаток"| P2
+
+    P3 -->|"сирий SQL: INSERT / ORM SELECT File"| D1
+    P3 -->|"os.system(mv) / читання файлу з диска"| D2
+    D2 -->|"байтовий вміст файлу"| P3
+
+    P4 -->|"ORM SQL: зміна Group, users_assigned"| D1
+    P4 -->|"читання request.META / конфігурації"| D3
+
+    %% Потік через TB4 (застосунок -> зовнішній SMTP)
+    P1 -->|"SMTP (без TLS): лист із 6-значним reset_token"| E4
+
+    classDef ext fill:#eceff1,stroke:#37474f,stroke-width:1.5px;
+    classDef store fill:#fff8e1,stroke:#f57f17,stroke-width:1.5px;
