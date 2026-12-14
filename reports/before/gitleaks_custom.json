@@ -1,0 +1,22 @@
+[
+ {
+  "RuleID": "django-secret-key",
+  "Description": "Hardcoded Django SECRET_KEY in source code (CWE-798)",
+  "StartLine": 24,
+  "EndLine": 24,
+  "StartColumn": 2,
+  "EndColumn": 66,
+  "Match": "SECRET_KEY = '0yxzudryd8)-%)(fz\u00267q-!v\u0026cq1u6vbfoc4u7@u_\u0026i)b@4eh^q'",
+  "Secret": "SECRET_KEY = '0yxzudryd8)-%)(fz\u00267q-!v\u0026cq1u6vbfoc4u7@u_\u0026i)b@4eh^q'",
+  "File": "/work/app/taskManager/settings.py",
+  "SymlinkFile": "",
+  "Commit": "",
+  "Entropy": 5.1759133,
+  "Author": "",
+  "Email": "",
+  "Date": "",
+  "Message": "",
+  "Tags": [],
+  "Fingerprint": "/work/app/taskManager/settings.py:django-secret-key:24"
+ }
+]

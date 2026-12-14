@@ -1,0 +1,85 @@
+# Власні правила Semgrep для аудиту вебзастосунку django.nV (Варіант 6: контроль доступу)
+# Базується на методиці ЛР №6 (лекція 14)
+rules:
+  - id: rgr-django-user-modelform-exclude
+    languages: [python]
+    severity: ERROR
+    message: >-
+      Використання exclude замість явного білого списку fields у ModelForm для моделі User
+      призводить до Mass Assignment (is_superuser, is_staff) (CWE-915, Broken Access Control).
+    metadata:
+      cwe: "CWE-915"
+      owasp: "A01:2021 - Broken Access Control"
+    patterns:
+      - pattern: |
+          class $FORM(...):
+              class Meta:
+                  model = User
+                  exclude = [...]
+
+  - id: rgr-django-idor-unscoped-get
+    languages: [python]
+    severity: WARNING
+    message: >-
+      Пряма вибірка об'єкта за ідентифікатором без фільтрації за власником або учасником
+      проєкту (users_assigned=request.user) — потенційний IDOR (CWE-639).
+    metadata:
+      cwe: "CWE-639"
+      owasp: "A01:2021 - Broken Access Control"
+    pattern-either:
+      - pattern: Project.objects.get(pk=$ID)
+      - pattern: Task.objects.get(pk=$ID)
+      - pattern: File.objects.get(pk=$ID)
+      - pattern: Notes.objects.get(pk=$ID)
+
+  - id: rgr-django-csrf-exempt
+    languages: [python]
+    severity: WARNING
+    message: >-
+      Вимкнення захисту CSRF через декоратор @csrf_exempt на обробнику запитів (CWE-352).
+    metadata:
+      cwe: "CWE-352"
+    pattern: |
+      @csrf_exempt
+      def $FUNC(...):
+          ...
+
+  - id: rgr-django-os-system
+    languages: [python]
+    severity: ERROR
+    message: >-
+      Виклик os.system() може призвести до ін'єкції команд ОС (CWE-78).
+    metadata:
+      cwe: "CWE-78"
+    pattern: os.system(...)
+
+  - id: rgr-django-raw-sql-interpolation
+    languages: [python]
+    severity: ERROR
+    message: >-
+      Підстановка змінних у сирий SQL-запит через оператор % або конкатенацію (CWE-89).
+    metadata:
+      cwe: "CWE-89"
+    pattern-either:
+      - pattern: $CURS.execute($SQL % $ARGS)
+      - pattern: $CURS.execute($SQL + $ARGS)
+
+  - id: rgr-django-insecure-session-pickle
+    languages: [python]
+    severity: ERROR
+    message: >-
+      Використання PickleSerializer для сесій створює ризик RCE при десеріалізації (CWE-502).
+    metadata:
+      cwe: "CWE-502"
+    pattern: SESSION_SERIALIZER = "django.contrib.sessions.serializers.PickleSerializer"
+
+  - id: rgr-django-md5-password-hasher
+    languages: [python]
+    severity: WARNING
+    message: >-
+      MD5PasswordHasher нестійкий до офлайн-перебору паролів (CWE-916).
+    metadata:
+      cwe: "CWE-916"
+    pattern-either:
+      - pattern: PASSWORD_HASHERS = [..., 'django.contrib.auth.hashers.MD5PasswordHasher', ...]
+      - pattern: PASSWORD_HASHERS = (..., 'django.contrib.auth.hashers.MD5PasswordHasher', ...)

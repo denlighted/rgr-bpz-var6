@@ -1,0 +1,10 @@
+title = "Gitleaks custom rules for django.nV (Variant 6)"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "django-secret-key"
+description = "Hardcoded Django SECRET_KEY in source code (CWE-798)"
+regex = '''(?i)SECRET_KEY\s*=\s*['"][^'"]{20,}['"]'''
+keywords = ["secret_key"]
