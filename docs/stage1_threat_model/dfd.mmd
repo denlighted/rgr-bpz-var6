@@ -55,7 +55,7 @@ flowchart LR
     P4 -->|"ORM SQL: зміна Group, users_assigned"| D1
     P4 -->|"читання request.META / конфігурації"| D3
 
-    %% Потік через TB4 (застосунок -> зовнішній SMTP)
+    %% Вихідний потік через TB1 (застосунок -> зовнішній SMTP)
     P1 -->|"SMTP (без TLS): лист із 6-значним reset_token"| E4
 
     classDef ext fill:#eceff1,stroke:#37474f,stroke-width:1.5px;
