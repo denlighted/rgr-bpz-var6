@@ -17,23 +17,50 @@ import mimetypes
 import os
 import codecs
 
-from django.shortcuts import render, render_to_response, redirect
-from django.http import HttpResponse
+from django.shortcuts import render, render_to_response, redirect, get_object_or_404
+from django.http import HttpResponse, HttpResponseForbidden
 from django.utils import timezone
+from django.utils.http import is_safe_url
 from django.template import RequestContext
-from django.db import connection
-
-from django.views.decorators.csrf import csrf_exempt
+from django.views.decorators.http import require_POST
 
 from django.contrib import messages
 from django.contrib.auth import authenticate
 from django.contrib.auth import login as auth_login
+from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import Group, User
 from django.contrib.auth import logout
 
 from taskManager.models import Task, Project, Notes, File, UserProfile
 from taskManager.misc import store_uploaded_file
 from taskManager.forms import UserForm, ProjectFileForm, ProfileForm
+
+
+def _is_admin(user):
+    """Перевірка належності до ролі адміністратора (суперкористувач або група admin_g)."""
+    return user.is_authenticated() and (
+        user.is_superuser or user.groups.filter(name='admin_g').exists()
+    )
+
+
+def _can_access_project(user, project):
+    """Централізована перевірка об'єктного доступу до проєкту (захист від IDOR)."""
+    if not user.is_authenticated():
+        return False
+    return _is_admin(user) or project.users_assigned.filter(pk=user.pk).exists()
+
+
+def _can_manage_project(user, project):
+    """Перевірка права редагувати/видаляти проєкт (адмін або project_manager проєкту)."""
+    if not user.is_authenticated():
+        return False
+    if _is_admin(user):
+        return True
+    is_manager = (
+        user.groups.filter(name='project_managers').exists()
+        or user.has_perm('project_edit')
+    )
+    return is_manager and project.users_assigned.filter(pk=user.pk).exists()
 
 
 def manage_tasks(request, project_id):
@@ -106,114 +133,82 @@ def manage_projects(request):
 
     return redirect('/taskManager/', {'logged_in': False})
 
-# A7 - Missing Function Level Access Control
-
-
+@login_required
 def manage_groups(request):
-
     user = request.user
 
-    if user.is_authenticated():
+    # V-01 fix: перевірка прав адміністратора виконується ДО гілки POST/GET (CWE-862)
+    if not (_is_admin(user) or user.has_perm('can_change_group')):
+        return HttpResponseForbidden('Insufficient permissions to manage groups')
 
-        user_list = User.objects.order_by('date_joined')
-
-        if request.method == 'POST':
-
-            post_data = request.POST.dict()
-
-            accesslevel = post_data["accesslevel"].strip()
-
-            if accesslevel in ['admin_g', 'project_managers', 'team_member']:
-
-                # Create the group if it doesn't already exist
-                try:
-                    grp = Group.objects.get(name=accesslevel)
-                except Group.DoesNotExist:
-                    grp = Group.objects.create(name=accesslevel)
-                specified_user = User.objects.get(pk=post_data["userid"])
-                # Check if the user even exists
-                if specified_user is None:
-                    return redirect('/taskManager/', {'permission': False})
-                specified_user.groups.add(grp)
-                specified_user.save()
-                return render_to_response(
-                    'taskManager/manage_groups.html',
-                    {
-                        'users': user_list,
-                        'groups_changed': True,
-                        'logged_in': True},
-                    RequestContext(request))
-            else:
-                return render_to_response(
-                    'taskManager/manage_groups.html',
-                    {
-                        'users': user_list,
-                        'logged_in': True},
-                    RequestContext(request))
-
-        else:
-            if user.has_perm('can_change_group'):
-                return render_to_response(
-                    'taskManager/manage_groups.html',
-                    {
-                        'users': user_list,
-                        'logged_in': True},
-                    RequestContext(request))
-            else:
-                return redirect('/taskManager/', {'permission': False})
-
-    return redirect('/taskManager/', {'logged_in': False})
-
-# A4: Insecure Direct Object Reference (IDOR)
-
-
-def upload(request, project_id):
+    user_list = User.objects.order_by('date_joined')
 
     if request.method == 'POST':
+        post_data = request.POST.dict()
+        accesslevel = post_data.get('accesslevel', '').strip()
 
-        proj = Project.objects.get(pk=project_id)
+        if accesslevel in ['admin_g', 'project_managers', 'team_member']:
+            grp, _ = Group.objects.get_or_create(name=accesslevel)
+            specified_user = get_object_or_404(User, pk=post_data.get('userid'))
+            specified_user.groups.add(grp)
+            specified_user.save()
+            return render_to_response(
+                'taskManager/manage_groups.html',
+                {
+                    'users': user_list,
+                    'groups_changed': True,
+                    'logged_in': True},
+                RequestContext(request))
+
+    return render_to_response(
+        'taskManager/manage_groups.html',
+        {
+            'users': user_list,
+            'logged_in': True},
+        RequestContext(request))
+
+
+@login_required
+def upload(request, project_id):
+    proj = get_object_or_404(Project, pk=project_id)
+    if not _can_access_project(request.user, proj):
+        return HttpResponseForbidden('Not authorized to upload files to this project')
+
+    if request.method == 'POST':
         form = ProjectFileForm(request.POST, request.FILES)
-
         if form.is_valid():
-            name = request.POST.get('name', False)
-            upload_path = store_uploaded_file(name, request.FILES['file'])
-
-            #A1 - Injection (SQLi)
-            curs = connection.cursor()
-            curs.execute(
-                "insert into taskManager_file ('name','path','project_id') values ('%s','%s',%s)" %
-                (name, upload_path, project_id))
-
-            # file = File(
-            #name = name,
-            #path = upload_path,
-            # project = proj)
-
-            # file.save()
-
-            return redirect('/taskManager/' + project_id +
-                            '/', {'new_file_added': True})
-        else:
-            form = ProjectFileForm()
+            name = form.cleaned_data['name']
+            upload_path = store_uploaded_file(name, form.cleaned_data['file'])
+            # T-08 fix: Django ORM замість сирого SQL (CWE-89)
+            File.objects.create(name=name, path=upload_path, project=proj)
+            return redirect('/taskManager/' + project_id + '/', {'new_file_added': True})
     else:
         form = ProjectFileForm()
     return render_to_response(
         'taskManager/upload.html', {'form': form}, RequestContext(request))
 
-# A4: Insecure Direct Object Reference (IDOR)
 
-
+@login_required
 def download(request, file_id):
+    # V-05 fix: автентифікація, перевірка участі в проєкті та канонізація шляху (CWE-639/CWE-22)
+    file = get_object_or_404(File, pk=file_id)
+    if not _can_access_project(request.user, file.project):
+        return HttpResponseForbidden('Not authorized to download this file')
 
-    file = File.objects.get(pk=file_id)
-    abspath = open(
-        os.path.dirname(
-            os.path.realpath(__file__)) +
-        file.path,
-        'rb')
-    response = HttpResponse(content=abspath.read())
-    response['Content-Type'] = mimetypes.guess_type(file.path)[0]
-    response['Content-Disposition'] = 'attachment; filename=%s' % file.name
+    base_uploads = os.path.realpath(
+        os.path.join(os.path.dirname(os.path.realpath(__file__)), 'static', 'taskManager', 'uploads')
+    )
+    target_path = os.path.realpath(
+        os.path.join(os.path.dirname(os.path.realpath(__file__)), file.path.lstrip('/'))
+    )
+    if not target_path.startswith(base_uploads + os.sep):
+        return HttpResponseForbidden('Invalid file path')
+
+    with open(target_path, 'rb') as fh:
+        content = fh.read()
+    response = HttpResponse(content=content)
+    response['Content-Type'] = mimetypes.guess_type(target_path)[0] or 'application/octet-stream'
+    response['Content-Disposition'] = 'attachment; filename="%s"' % os.path.basename(file.name)
     return response
 
 
@@ -234,20 +229,18 @@ def download_profile_pic(request, user_id):
     #response['Content-Type']= mimetypes.guess_type(filepath)[0]
     # return response
 
-# A4: Insecure Direct Object Reference (IDOR)
-
-
+@login_required
 def task_create(request, project_id):
+    proj = get_object_or_404(Project, pk=project_id)
+    if not _can_access_project(request.user, proj):
+        return HttpResponseForbidden('Not authorized to create tasks in this project')
 
     if request.method == 'POST':
-
-        proj = Project.objects.get(pk=project_id)
-
         text = request.POST.get('text', False)
         task_title = request.POST.get('task_title', False)
         now = timezone.now()
         task_duedate = timezone.now() + datetime.timedelta(weeks=1)
-        if request.POST.get('task_duedate') != '':
+        if request.POST.get('task_duedate', '') != '':
             task_duedate = datetime.datetime.fromtimestamp(
                 int(request.POST.get('task_duedate', False)))
 
@@ -267,58 +260,52 @@ def task_create(request, project_id):
         return render_to_response(
             'taskManager/task_create.html', {'proj_id': project_id}, RequestContext(request))
 
-# A4: Insecure Direct Object Reference (IDOR)
 
-
+@login_required
 def task_edit(request, project_id, task_id):
-
-    proj = Project.objects.get(pk=project_id)
-    task = Task.objects.get(pk=task_id)
+    proj = get_object_or_404(Project, pk=project_id)
+    if not _can_access_project(request.user, proj):
+        return HttpResponseForbidden('Not authorized to edit tasks in this project')
+    task = get_object_or_404(Task, pk=task_id, project=proj)
 
     if request.method == 'POST':
+        text = request.POST.get('text', False)
+        task_title = request.POST.get('task_title', False)
+        task_completed = request.POST.get('task_completed', False)
 
-        if task.project == proj:
-
-            text = request.POST.get('text', False)
-            task_title = request.POST.get('task_title', False)
-            task_completed = request.POST.get('task_completed', False)
-
-            task.title = task_title
-            task.text = text
-            task.completed = True if task_completed == "1" else False
-            task.save()
-
+        task.title = task_title
+        task.text = text
+        task.completed = True if task_completed == "1" else False
+        task.save()
         return redirect('/taskManager/' + project_id + '/' + task_id)
     else:
         return render_to_response(
             'taskManager/task_edit.html', {'task': task}, RequestContext(request))
 
-# A4: Insecure Direct Object Reference (IDOR)
 
-
+@login_required
+@require_POST
 def task_delete(request, project_id, task_id):
-    proj = Project.objects.get(pk=project_id)
-    task = Task.objects.get(pk=task_id)
-    if proj is not None:
-        if task is not None and task.project == proj:
-            task.delete()
-
+    proj = get_object_or_404(Project, pk=project_id)
+    if not _can_access_project(request.user, proj):
+        return HttpResponseForbidden('Not authorized to delete tasks in this project')
+    task = get_object_or_404(Task, pk=task_id, project=proj)
+    task.delete()
     return redirect('/taskManager/' + project_id + '/')
 
-# A4: Insecure Direct Object Reference (IDOR)
 
-
+@login_required
 def task_complete(request, project_id, task_id):
-    proj = Project.objects.get(pk=project_id)
-    task = Task.objects.get(pk=task_id)
-    if proj is not None:
-        if task is not None and task.project == proj:
-            task.completed = not task.completed
-            task.save()
-
+    proj = get_object_or_404(Project, pk=project_id)
+    if not _can_access_project(request.user, proj):
+        return HttpResponseForbidden('Not authorized to modify tasks in this project')
+    task = get_object_or_404(Task, pk=task_id, project=proj)
+    task.completed = not task.completed
+    task.save()
     return redirect('/taskManager/' + project_id)
 
 
+@login_required
 def project_create(request):
 
     if request.method == 'POST':
@@ -346,13 +333,14 @@ def project_create(request):
             RequestContext(request))
 
 
-# A4: Insecure Direct Object Reference (IDOR)
+@login_required
 def project_edit(request, project_id):
-
-    proj = Project.objects.get(pk=project_id)
+    # V-04 fix: автентифікація, перевірка належності та ролі (CWE-639/CWE-862)
+    proj = get_object_or_404(Project, pk=project_id)
+    if not _can_manage_project(request.user, proj):
+        return HttpResponseForbidden('Not authorized to edit this project')
 
     if request.method == 'POST':
-
         title = request.POST.get('title', False)
         text = request.POST.get('text', False)
         project_priority = int(request.POST.get('project_priority', False))
@@ -370,21 +358,24 @@ def project_edit(request, project_id):
         return render_to_response(
             'taskManager/project_edit.html', {'proj': proj}, RequestContext(request))
 
-# A4: Insecure Direct Object Reference (IDOR)
 
-
+@login_required
+@require_POST
 def project_delete(request, project_id):
-    # IDOR
-    project = Project.objects.get(pk=project_id)
+    # V-04 fix: лише POST + перевірка автентифікації, належності та ролі (CWE-639/CWE-862)
+    project = get_object_or_404(Project, pk=project_id)
+    if not _can_manage_project(request.user, project):
+        return HttpResponseForbidden('Not authorized to delete this project')
     project.delete()
     return redirect('/taskManager/dashboard')
-
-# A10: Open Redirect
 
 
 def logout_view(request):
     logout(request)
-    return redirect(request.GET.get('redirect', '/taskManager/'))
+    next_url = request.GET.get('redirect', '/taskManager/')
+    if not is_safe_url(url=next_url, host=request.get_host()):
+        next_url = '/taskManager/'
+    return redirect(next_url)
 
 
 def login(request):
@@ -428,24 +419,21 @@ def register(request):
 
         user_form = UserForm(data=request.POST)
 
-        # If the two forms are valid...
+        # If the form is valid...
         if user_form.is_valid():
-            # Save the user's form data to the database.
-            user = user_form.save()
+            # V-02 fix: заборона Mass Assignment, примусові найменші привілеї (CWE-915)
+            user = user_form.save(commit=False)
+            user.is_staff = False
+            user.is_superuser = False
+            user.set_password(user_form.cleaned_data['password'])
+            user.save()
 
-            user.set_password(user.password)
-
-            # add user to lowest permission group
-
-            #grp = Group.objects.get(name='team_member')
-            # user.groups.add(grp)
+            grp, _ = Group.objects.get_or_create(name='team_member')
+            user.groups.add(grp)
 
             user.userProfile = UserProfile.objects.create(user=user)
             user.userProfile.save()
-            user.save()
 
-            # Update our variable to tell the template registration was
-            # successful.
             registered = True
 
         else:
@@ -524,14 +512,14 @@ def project_details(request, project_id):
         return render(request, 'taskManager/project_details.html',
                       {'proj': proj, 'user_can_edit': user_can_edit})
 
-# A4: Insecure Direct Object Reference (IDOR)
-
-
+@login_required
 def note_create(request, project_id, task_id):
+    proj = get_object_or_404(Project, pk=project_id)
+    if not _can_access_project(request.user, proj):
+        return HttpResponseForbidden('Not authorized to add notes in this project')
+    parent_task = get_object_or_404(Task, pk=task_id, project=proj)
+
     if request.method == 'POST':
-
-        parent_task = Task.objects.get(pk=task_id)
-
         note_title = request.POST.get('note_title', False)
         text = request.POST.get('text', False)
 
@@ -548,74 +536,56 @@ def note_create(request, project_id, task_id):
         return render_to_response(
             'taskManager/note_create.html', {'task_id': task_id}, RequestContext(request))
 
-# A4: Insecure Direct Object Reference (IDOR)
 
-
+@login_required
 def note_edit(request, project_id, task_id, note_id):
-
-    proj = Project.objects.get(pk=project_id)
-    task = Task.objects.get(pk=task_id)
-    note = Notes.objects.get(pk=note_id)
+    proj = get_object_or_404(Project, pk=project_id)
+    if not _can_access_project(request.user, proj):
+        return HttpResponseForbidden('Not authorized to edit notes in this project')
+    task = get_object_or_404(Task, pk=task_id, project=proj)
+    note = get_object_or_404(Notes, pk=note_id, task=task)
 
     if request.method == 'POST':
+        text = request.POST.get('text', False)
+        note_title = request.POST.get('note_title', False)
 
-        if task.project == proj:
-
-            if note.task == task:
-
-                text = request.POST.get('text', False)
-                note_title = request.POST.get('note_title', False)
-
-                note.title = note_title
-                note.text = text
-                note.save()
-
+        note.title = note_title
+        note.text = text
+        note.save()
         return redirect('/taskManager/' + project_id + '/' + task_id)
     else:
         return render_to_response(
             'taskManager/note_edit.html', {'note': note}, RequestContext(request))
 
-# A4: Insecure Direct Object Reference (IDOR)
 
-
+@login_required
+@require_POST
 def note_delete(request, project_id, task_id, note_id):
-    proj = Project.objects.get(pk=project_id)
-    task = Task.objects.get(pk=task_id)
-    note = Notes.objects.get(pk=note_id)
-    if proj is not None:
-        if task is not None and task.project == proj:
-            if note is not None and note.task == task:
-                note.delete()
-
+    proj = get_object_or_404(Project, pk=project_id)
+    if not _can_access_project(request.user, proj):
+        return HttpResponseForbidden('Not authorized to delete notes in this project')
+    task = get_object_or_404(Task, pk=task_id, project=proj)
+    note = get_object_or_404(Notes, pk=note_id, task=task)
+    note.delete()
     return redirect('/taskManager/' + project_id + '/' + task_id)
 
 
+@login_required
 def task_details(request, project_id, task_id):
-
-    task = Task.objects.get(pk=task_id)
+    proj = get_object_or_404(Project, pk=project_id)
+    if not _can_access_project(request.user, proj):
+        return HttpResponseForbidden('Not authorized to view this task')
+    task = get_object_or_404(Task, pk=task_id, project=proj)
 
     logged_in = True
+    admin_level = _is_admin(request.user)
+    pmanager_level = request.user.groups.filter(name='project_managers').exists()
 
-    if not request.user.is_authenticated():
-        logged_in = False
-
-    admin_level = False
-    if request.user.groups.filter(name='admin_g').exists():
-        admin_level = True
-
-    pmanager_level = False
-    if request.user.groups.filter(name='project_managers').exists():
-        pmanager_level = True
-
-    assigned_to = False
-    if task.users_assigned.filter(username=request.user.username).exists():
-        assigned_to = True
-    elif admin_level:
-        assigned_to = True
-    elif pmanager_level:
-        project_users = task.project.users_assigned
-        if project_users.filter(username=request.user.username).exists():
-            assigned_to = True
+    assigned_to = (
+        task.users_assigned.filter(username=request.user.username).exists()
+        or admin_level
+        or (pmanager_level and proj.users_assigned.filter(username=request.user.username).exists())
+    )
 
     return render(request,
                   'taskManager/task_details.html',
@@ -703,40 +673,33 @@ def show_tutorial(request, vuln_id):
 def profile(request):
     return render(request, 'taskManager/profile.html', {'user': request.user})
 
-# A4: Insecure Direct Object Reference (IDOR)
-# A8: Cross Site Request Forgery (CSRF)
-
-
-@csrf_exempt
+@login_required
 def profile_by_id(request, user_id):
-    user = User.objects.get(pk=user_id)
+    # V-03 fix: автентифікація, перевірка власника, CSRF та використання form.cleaned_data (CWE-639/862/352)
+    if request.user.id != int(user_id) and not _is_admin(request.user):
+        return HttpResponseForbidden('Not authorized to access another user profile')
+
+    user = get_object_or_404(User, pk=user_id)
 
     if request.method == 'POST':
         form = ProfileForm(request.POST, request.FILES)
         if form.is_valid():
-            print("made it!")
-            if request.POST.get('username') != user.username:
-                user.username = request.POST.get('username')
-            if request.POST.get('first_name') != user.first_name:
-                user.first_name = request.POST.get('first_name')
-            if request.POST.get('last_name') != user.last_name:
-                user.last_name = request.POST.get('last_name')
-            if request.POST.get('email') != user.email:
-                user.email = request.POST.get('email')
-            if request.POST.get('password'):
-                user.set_password(request.POST.get('password'))
-            if request.FILES:
-                user.userprofile.image = store_uploaded_file(user.username
-                + "." + request.FILES['picture'].name.split(".")[-1], request.FILES['picture'])
+            if form.cleaned_data.get('first_name') is not None:
+                user.first_name = form.cleaned_data['first_name']
+            if form.cleaned_data.get('last_name') is not None:
+                user.last_name = form.cleaned_data['last_name']
+            if form.cleaned_data.get('email') is not None:
+                user.email = form.cleaned_data['email']
+            if form.cleaned_data.get('picture'):
+                picture = form.cleaned_data['picture']
+                user.userprofile.image = store_uploaded_file(picture.name, picture)
                 user.userprofile.save()
             user.save()
             messages.info(request, "User Updated")
 
     return render(request, 'taskManager/profile.html', {'user': user})
 
-# A8: Cross Site Request Forgery (CSRF)
 
-@csrf_exempt
 def reset_password(request):
 
     if request.method == 'POST':
@@ -776,7 +739,6 @@ def reset_password(request):
 
 # Vuln: Username Enumeration
 
-@csrf_exempt
 def forgot_password(request):
 
     if request.method == 'POST':
@@ -808,9 +770,7 @@ def forgot_password(request):
 
     return render(request, 'taskManager/forgot_password.html')
 
-# A8: Cross Site Request Forgery (CSRF)
-
-@csrf_exempt
+@login_required
 def change_password(request):
 
     if request.method == 'POST':
@@ -834,8 +794,16 @@ def change_password(request):
                   {'user': request.user})
 
 
+@login_required
 def tm_settings(request):
-    settings_list = request.META
+    # V-06 fix: доступ лише суперкористувачу та фільтрація секретів із request.META (CWE-862/CWE-200)
+    if not request.user.is_superuser:
+        return HttpResponseForbidden('Superuser access required')
+    sensitive_tokens = ('SECRET', 'KEY', 'PASS', 'TOKEN', 'COOKIE', 'AUTH')
+    safe_settings = {
+        k: v for k, v in request.META.items()
+        if not any(tok in k.upper() for tok in sensitive_tokens)
+    }
     return render(request,
                   'taskManager/settings.html',
-                  {'settings': settings_list})
+                  {'settings': safe_settings})

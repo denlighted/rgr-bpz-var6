@@ -6,6 +6,9 @@ services:
     container_name: rgr-django-nv
     ports:
       - "127.0.0.1:8000:8000"
+    environment:
+      # ТЕСТОВИЙ КЛЮЧ — не використовувати поза стендом
+      DJANGO_SECRET_KEY: "rgr-local-stand-test-key-do-not-use-in-production-0001"
     cap_drop:
       - ALL
     security_opt:

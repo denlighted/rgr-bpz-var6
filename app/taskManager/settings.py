@@ -13,15 +13,13 @@
 #
 
 # Build paths inside the project like this: os.path.join(BASE_DIR, ...)
+import binascii
 import os
 BASE_DIR = os.path.dirname(os.path.dirname(__file__))
 
 
-# Quick-start development settings - unsuitable for production
-# See https://docs.djangoproject.com/en/1.7/howto/deployment/checklist/
-
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = '0yxzudryd8)-%)(fz&7q-!v&cq1u6vbfoc4u7@u_&i)b@4eh^q'
+# Secret key loaded from environment variable (no hardcoded secret in VCS, CWE-798)
+SECRET_KEY = os.environ.get('DJANGO_SECRET_KEY') or binascii.hexlify(os.urandom(32)).decode('ascii')
 
 # A5: Security Misconfiguration
 # SECURITY WARNING: don't run with debug turned on in production!
@@ -36,6 +34,7 @@ INSTALLED_APPS = (
     'django.contrib.admin',
     'django.contrib.auth',
     'django.contrib.contenttypes',
+    'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
     'taskManager'
@@ -97,14 +96,16 @@ TEMPLATE_DIRS = [os.path.join(BASE_DIR, 'templates')]
 
 LOGIN_URL = '/taskManager/login/'
 
-# A6: Sensitive Data Exposure
-PASSWORD_HASHERS = ['django.contrib.auth.hashers.MD5PasswordHasher']
+# Hardened password hashers (PBKDF2 instead of MD5, CWE-916)
+PASSWORD_HASHERS = [
+    'django.contrib.auth.hashers.PBKDF2PasswordHasher',
+    'django.contrib.auth.hashers.PBKDF2SHA1PasswordHasher',
+]
 
-# A2: Broken Auth and Session Management
-SESSION_ENGINE = "django.contrib.sessions.backends.signed_cookies"
+# Server-side DB sessions with JSON serialization and HttpOnly flag (CWE-502, CWE-1004)
+SESSION_ENGINE = "django.contrib.sessions.backends.db"
 
 EMAIL_PORT = 1025
 
-# Needs compatibility with older Django!
-SESSION_SERIALIZER = "django.contrib.sessions.serializers.PickleSerializer"
-SESSION_COOKIE_HTTPONLY = False
+SESSION_SERIALIZER = "django.contrib.sessions.serializers.JSONSerializer"
+SESSION_COOKIE_HTTPONLY = True

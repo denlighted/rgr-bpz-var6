@@ -69,10 +69,10 @@ def get_my_choices_projects():
 
 
 class UserForm(forms.ModelForm):
-    """ User registration form """
+    """ User registration form (explicit allow-list prevents Mass Assignment, CWE-915) """
     class Meta:
         model = User
-        exclude = ['groups', 'user_permissions', 'last_login', 'date_joined', 'is_active']
+        fields = ['username', 'first_name', 'last_name', 'email', 'password']
 
 
 class ProjectFileForm(forms.Form):
