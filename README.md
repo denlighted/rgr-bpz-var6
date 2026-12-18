@@ -1,52 +1,52 @@
-# РГР з дисципліни «Безпека програмного забезпечення» (Варіант 6)
+# Software Security — Coursework (RGR), Variant 6
 
-Оцінювання та підвищення захищеності навчального вебзастосунку **NetSPI/django.nV** (*Task Manager*, Python 3.6 / Django 1.8.3 / SQLite) за профілем аудиту **контроль доступу (Broken Access Control, OWASP A01:2021)**.
+Security assessment and hardening of the intentionally vulnerable web application **NetSPI/django.nV** (*Task Manager*, Python 3.6 / Django 1.8.3 / SQLite), focused on **Broken Access Control (OWASP A01:2021)**.
 
-> Усі перевірки виконано виключно на локальному ізольованому Docker-стенді (`http://127.0.0.1:8000`, користувач `10001:10001`, `cap_drop: ALL`) із синтетичними даними з фікстур. Використовувати цей застосунок у виробничих або публічних мережах заборонено.
+> All checks were performed strictly on a locally isolated Docker environment (`http://127.0.0.1:8000`, non-root user `10001:10001`, `cap_drop: ALL`) using synthetic fixture data. Do not deploy this application to production or public networks.
 
-## Структура репозиторію
+## Repository Structure
 
-- `app/` — вихідний код застосунку `django.nV` та регресійні тести (`app/taskManager/tests.py`)
-- `Dockerfile`, `docker-compose.yml`, `entrypoint.sh` — конфігурація ізольованого стенда
-- `Dockerfile.scanners` — ізольований образ для сканерів `Bandit`, `Semgrep`, `pip-audit`, `cyclonedx-bom`
-- `security/` — власні правила аналізу (`semgrep_rules.yml`, `gitleaks.toml`)
-- `reports/before/`, `reports/after/` — JSON-звіти сканерів, SBOM (`CycloneDX 1.5`) і логи регресійних тестів «до» та «після» виправлень
-- `docs/` — матеріали етапів 1–5 (DFD, дерево атак, скриншоти) та фінальний звіт:
+- `app/` — `django.nV` source code and security regression tests (`app/taskManager/tests.py`)
+- `Dockerfile`, `docker-compose.yml`, `entrypoint.sh` — isolated Docker stand configuration
+- `Dockerfile.scanners` — isolated scanner image (`Bandit`, `Semgrep`, `pip-audit`, `cyclonedx-bom`)
+- `security/` — custom analysis rules (`semgrep_rules.yml`, `gitleaks.toml`)
+- `reports/before/`, `reports/after/` — scanner JSON reports, `CycloneDX 1.5` SBOM, and regression test logs before and after remediation
+- `docs/` — Stage 1–5 documentation (DFD, attack tree, screenshots) and the final report (in Ukrainian):
   - [`docs/Звіт.pdf`](docs/Звіт.pdf)
   - [`docs/Звіт.docx`](docs/Звіт.docx)
-- `tools/` — калькулятор CVSS v3.1 (`cvss.py`) та генератори діаграм/звіту
+- `tools/` — CVSS v3.1 calculator (`cvss.py`) and diagram/report generation scripts
 
-## Основні результати
+## Key Results
 
-- **Модель загроз (Етап 1):** інвентаризовано 7 активів, побудовано DFD-1 (`TB1`–`TB3`), ідентифіковано 16 загроз STRIDE (12 із CVSS ≥ 7.0) та дерево атак.
-- **Автоматизований аналіз (Етап 2):** `Bandit 1.7.10`, `Semgrep 1.86.0` (+7 власних правил), `pip-audit 2.7.3`, `cyclonedx-bom 4.6.1`, `Gitleaks` (+ `django-secret-key`).
-- **Ручна перевірка (Етап 3):** підтверджено 6 вразливостей контролю доступу (`V-01`–`V-06`, CVSS 7.5–9.8), зокрема дві логічні вади (`V-01`, `V-06`), пропущені SAST.
-- **Виправлення й тести (Етап 4):** регресійні тести `1 OK / 8 FAIL` → **`9 OK / 0 FAIL`**, підтверджені істинні знахідки SAST і секретів `47 TP` → **`0 TP`**.
-- **Залишкові ризики (Етап 5):** пріоритезований план (`P1`–`P3`, включно з міграцією з EOL Django 1.8.3) та DevSecOps Quality Gates.
+- **Threat Modeling (Stage 1):** 7 assets inventoried, DFD-1 with trust boundaries (`TB1`–`TB3`), 16 STRIDE threats (12 with CVSS ≥ 7.0), and an attack tree.
+- **Automated Analysis (Stage 2):** `Bandit 1.7.10`, `Semgrep 1.86.0` (+7 custom rules), `pip-audit 2.7.3`, `cyclonedx-bom 4.6.1`, and `Gitleaks` (+ `django-secret-key` rule).
+- **Manual Verification (Stage 3):** 6 confirmed Broken Access Control vulnerabilities (`V-01`–`V-06`, CVSS 7.5–9.8), including 2 logic flaws (`V-01`, `V-06`) missed by SAST.
+- **Remediation & Testing (Stage 4):** regression tests improved from `1 OK / 8 FAIL` to **`9 OK / 0 FAIL`**; confirmed SAST and secrets findings dropped from `47 TP` to **`0 TP`**.
+- **Residual Risks (Stage 5):** prioritized remediation plan (`P1`–`P3`, including migration off EOL Django 1.8.3) and DevSecOps CI/CD Quality Gates.
 
-## Порівняння «до» і «після»
+## Before / After Diff
 
-Базовий вразливий стан зафіксовано тегом **`baseline-vulnerable`** (`eda3a69`). Переглянути зміни виправлень можна командою:
+The baseline vulnerable state is tagged as **`baseline-vulnerable`** (`eda3a69`). Compare remediation changes with:
 
 ```bash
 git diff baseline-vulnerable..master -- app/
 ```
 
-## Запуск ізольованого стенда
+## Running the Isolated Stand
 
 ```bash
 docker compose up --build
 ```
 
-Після запуску застосунок доступний лише локально на `http://127.0.0.1:8000`.
+The application is bound strictly to `http://127.0.0.1:8000`.
 
-Для запуску регресійних тестів безпеки:
+Run the security regression tests:
 
 ```bash
 docker exec rgr-django-nv python manage.py test taskManager
 ```
 
-Зупинка стенда:
+Stop the stand:
 
 ```bash
 docker compose down
