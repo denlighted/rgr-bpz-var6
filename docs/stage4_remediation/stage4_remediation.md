@@ -164,7 +164,18 @@ Ran 9 tests in 0.715s
 OK
 ```
 
-Додаткова перевірка працездатності перезібраного контейнера на `http://127.0.0.1:8000/` підтвердила коректну відповідь `HTTP 200`.
+Додаткова перевірка працездатності перезібраного контейнера на `http://127.0.0.1:8000/` підтвердила коректну відповідь `HTTP 200` для головної сторінки, а також блокування несанкціонованого доступу в браузері (рис. 4.1–4.3):
+- анонімне звернення до `/taskManager/settings/` та `/taskManager/profile/1` повертає **`302 Found`** із перенаправленням на `/taskManager/login/?next=...`;
+- звернення звичайного автентифікованого користувача (`team_member`, із активною `sessionid` cookie) до `/taskManager/settings/` повертає **`403 Forbidden`** (`Superuser access required`).
+
+![Блокування анонімного доступу до /taskManager/settings/ (302 Found)](../stage3_manual_verification/screenshots/after_302-1.png)
+*Рисунок 4.1 – Після виправлення: анонімний запит на `/taskManager/settings/` перенаправляється на вхід (`302 Found`)*
+
+![Блокування анонімного доступу до /taskManager/profile/1 (302 Found)](../stage3_manual_verification/screenshots/after_302-2.png)
+*Рисунок 4.2 – Після виправлення: анонімний запит на `/taskManager/profile/1` перенаправляється на вхід (`302 Found`)*
+
+![Блокування доступу непривілейованого користувача до /taskManager/settings/ (403 Forbidden)](../stage3_manual_verification/screenshots/after_403.png)
+*Рисунок 4.3 – Після виправлення: звичайний автентифікований користувач отримує `403 Forbidden` на `/taskManager/settings/`*
 
 ---
 

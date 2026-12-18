@@ -67,7 +67,7 @@ if user.is_authenticated():
 **Рекомендований контрзахід (для Етапу 4):**  
 Застосувати `@login_required` та перенести перевірку прав адміністратора (`request.user.is_superuser or request.user.groups.filter(name='admin_g').exists()`) **на початок функції до розгалуження за HTTP-методом**, повертаючи `HttpResponseForbidden` (`403 Forbidden`) для непривілейованих користувачів.
 
-> *Примітка для фінального звіту:* `[Місце для протоколу локальної стендової перевірки / скріншота здобувача на 127.0.0.1:8000]`
+**Підтвердження на локальному стенді (`127.0.0.1:8000`):** відсутність перевірки прав у POST-гілці `manage_groups` підтверджено автоматизованим тестом `test_v01_manage_groups_blocks_regular_user_post` на базовій збірці `baseline-vulnerable` (Етап 4, `reports/before/regression_tests_before.txt`): POST-запит від звичайного користувача `sec_member` повернув **`HTTP 200`** замість очікуваного `403 Forbidden` (`AssertionError: 200 != 403`).
 
 ---
 
@@ -98,7 +98,10 @@ class UserForm(forms.ModelForm):
 **Рекомендований контрзахід (для Етапу 4):**  
 Замінити `exclude` у `UserForm.Meta` на явний білий список `fields = ['username', 'first_name', 'last_name', 'email', 'password']`, зберігати об’єкт через `commit=False`, примусово встановлювати `user.is_staff = False`, `user.is_superuser = False` та призначати нового користувача до групи `team_member`.
 
-> *Примітка для фінального звіту:* `[Місце для протоколу локальної стендової перевірки / скріншота здобувача на 127.0.0.1:8000]`
+**Підтвердження на локальному стенді (`127.0.0.1:8000`):** форма `/taskManager/register/` відкрита анонімному користувачу (`HTTP 200 OK`, рис. 3.1), а можливість призначення `is_superuser=True` через форму підтверджено тестом `test_v02_register_ignores_privileged_fields` на `baseline-vulnerable` (`AssertionError: True is not false`, `reports/before/regression_tests_before.txt`).
+
+![Форма реєстрації /taskManager/register/ на базовому стенді](screenshots/v02.png)
+*Рисунок 3.1 – Сторінка реєстрації `/taskManager/register/` (`HTTP 200 OK`, анонімний доступ до `UserForm`)*
 
 ---
 
@@ -138,7 +141,10 @@ def profile_by_id(request, user_id):
 **Рекомендований контрзахід (для Етапу 4):**  
 Додати `@login_required`, прибрати `@csrf_exempt`, перевіряти `if request.user.id != int(user_id) and not request.user.is_superuser: return HttpResponseForbidden(...)`, використовувати виключно `form.cleaned_data` і вилучити зміну пароля з цього обробника (залишивши її лише у захищеному `change_password` із перевіркою старого пароля).
 
-> *Примітка для фінального звіту:* `[Місце для протоколу локальної стендової перевірки / скріншота здобувача на 127.0.0.1:8000]`
+**Підтвердження на локальному стенді (`127.0.0.1:8000`):** прямий анонімний запит `GET http://127.0.0.1:8000/taskManager/profile/1` у приватному вікні браузера (без cookie `sessionid`) повернув **`HTTP 200 OK`** із відображенням профілю адміністратора (`Username: admin`, `Email: admin@tm.com`, рис. 3.2).
+
+![Анонімний доступ до профілю адміністратора /taskManager/profile/1 (200 OK)](screenshots/v03.png)
+*Рисунок 3.2 – Підтвердження V-03: анонімне відкриття `/taskManager/profile/1` (`HTTP 200 OK`, профіль `admin`)*
 
 ---
 
@@ -175,7 +181,10 @@ def project_delete(request, project_id):
 **Рекомендований контрзахід (для Етапу 4):**  
 Додати `@login_required`, запровадити централізовану перевірку належності до проєкту (`users_assigned=request.user`) та ролі (`project_managers` / `admin_g` / `is_superuser`), повертати `403 Forbidden` при порушенні прав і заборонити видалення через GET (дозволити лише `POST` із CSRF-токеном).
 
-> *Примітка для фінального звіту:* `[Місце для протоколу локальної стендової перевірки / скріншота здобувача на 127.0.0.1:8000]`
+**Підтвердження на локальному стенді (`127.0.0.1:8000`):** анонімний запит `GET http://127.0.0.1:8000/taskManager/1/edit_project/` повернув **`HTTP 200 OK`** із відкритою формою редагування проєкту `Default` (рис. 3.3), а можливість неавторизованого видалення через `GET /taskManager/1/project_delete/` підтверджено тестом `test_v04_project_delete_and_edit_enforce_access_and_post` на `baseline-vulnerable`.
+
+![Анонімний доступ до редагування проєкту /taskManager/1/edit_project/ (200 OK)](screenshots/v04.png)
+*Рисунок 3.3 – Підтвердження V-04: анонімне відкриття форми `/taskManager/1/edit_project/` (`HTTP 200 OK`)*
 
 ---
 
@@ -207,7 +216,10 @@ def download(request, file_id):
 **Рекомендований контрзахід (для Етапу 4):**  
 Додати `@login_required`, перевіряти `file.project.users_assigned.filter(pk=request.user.pk).exists()` (або права `admin_g` / `is_superuser`), повертати `403 Forbidden` при відсутності прав, використовувати контекстний менеджер `with open(...)` і перевіряти належність `os.path.realpath(...)` до каталогу `uploads/`.
 
-> *Примітка для фінального звіту:* `[Місце для протоколу локальної стендової перевірки / скріншота здобувача на 127.0.0.1:8000]`
+**Підтвердження на локальному стенді (`127.0.0.1:8000`):** попри відсутність авторизації на перегляд проєкту (*«You are not authorized to view this project»*), прямий анонімний запит `GET http://127.0.0.1:8000/taskManager/download/2/` повернув **`HTTP 200 OK`** із заголовком `Content-Disposition: attachment; filename=Test-Task-Incoded` та завантажив файл проєкту (рис. 3.4).
+
+![Несанкціоноване завантаження файлу /taskManager/download/2/ (200 OK)](screenshots/v05.png)
+*Рисунок 3.4 – Підтвердження V-05: анонімне завантаження файлу проєкту через `/taskManager/download/2/` (`HTTP 200 OK`)*
 
 ---
 
@@ -234,7 +246,10 @@ def tm_settings(request):
 **Рекомендований контрзахід (для Етапу 4):**  
 Обмежити доступ до `/taskManager/settings/` виключно суперкористувачами (`@login_required` + `request.user.is_superuser`, інакше `403 Forbidden`) та фільтрувати чутливі змінні середовища (або повністю вилучити відлагоджувальний маршрут, оскільки він не потрібен для бізнес-функцій Task Manager).
 
-> *Примітка для фінального звіту:* `[Місце для протоколу локальної стендової перевірки / скріншота здобувача на 127.0.0.1:8000]`
+**Підтвердження на локальному стенді (`127.0.0.1:8000`):** анонімний запит `GET http://127.0.0.1:8000/taskManager/settings/` без cookie сесії повернув **`HTTP 200 OK`** та розкрив повний перелік змінних `request.META` контейнера (`HOSTNAME`, `HOME: /home/appuser`, `PWD: /app`, `DJANGO_SETTINGS_MODULE`, версії Python тощо, рис. 3.5).
+
+![Розкриття request.META на /taskManager/settings/ (200 OK)](screenshots/v06.png)
+*Рисунок 3.5 – Підтвердження V-06: анонімний доступ до `/taskManager/settings/` (`HTTP 200 OK`, витік `request.META`)*
 
 ---
 
