@@ -22,10 +22,11 @@ BACKUP_DOCX = r"C:\Users\nnhf2\.gemini\antigravity\brain\a3628bfe-6e7f-46c2-84e8
 OUT_DOCX = os.path.join(ROOT_DIR, "docs", "Звіт.docx")
 SCREENSHOTS_DIR = os.path.join(ROOT_DIR, "docs", "stage3_manual_verification", "screenshots")
 DFD_PNG = os.path.join(ROOT_DIR, "docs", "stage1_threat_model", "dfd.png")
+ATTACK_TREE_PNG = os.path.join(ROOT_DIR, "docs", "stage1_threat_model", "attack_tree.png")
 
-# Image height/width parameters (tuned so main body is strictly 20-25 pages)
-IMG_WIDTH_SCREENSHOT_MM = 95
-IMG_WIDTH_DFD_MM = 142
+# Крупні читабельні розміри рисунків
+IMG_WIDTH_SCREENSHOT_MM = 158
+IMG_WIDTH_DFD_MM = 172
 
 
 def set_font_tnr(style_or_run, size_pt=14, bold=False, italic=False, font_name="Times New Roman"):
@@ -119,9 +120,9 @@ def configure_styles(doc):
     toc_h.paragraph_format.line_spacing = 1.5
     toc_h.paragraph_format.keep_with_next = True
 
-    # Table caption style (above table, left-aligned per DSTU 3008:2015)
+    # Table caption style (above table, left-aligned, Times New Roman 14, regular)
     tcap = doc.styles.add_style("RGR_TableCaption", WD_STYLE_TYPE.PARAGRAPH)
-    set_font_tnr(tcap, size_pt=12, bold=False, italic=True)
+    set_font_tnr(tcap, size_pt=14, bold=False, italic=False)
     tcap.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.LEFT
     tcap.paragraph_format.first_line_indent = Cm(0)
     tcap.paragraph_format.space_before = Pt(6)
@@ -129,12 +130,12 @@ def configure_styles(doc):
     tcap.paragraph_format.line_spacing = 1.15
     tcap.paragraph_format.keep_with_next = True
 
-    # Figure caption style (below image, centered per DSTU 3008:2015)
+    # Figure caption style (below image, centered, Times New Roman 14, regular)
     fcap = doc.styles.add_style("RGR_FigCaption", WD_STYLE_TYPE.PARAGRAPH)
-    set_font_tnr(fcap, size_pt=12, bold=False, italic=True)
+    set_font_tnr(fcap, size_pt=14, bold=False, italic=False)
     fcap.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.CENTER
     fcap.paragraph_format.first_line_indent = Cm(0)
-    fcap.paragraph_format.space_before = Pt(2)
+    fcap.paragraph_format.space_before = Pt(3)
     fcap.paragraph_format.space_after = Pt(6)
     fcap.paragraph_format.line_spacing = 1.15
 
@@ -296,18 +297,6 @@ def _append_formatted_runs(p, text, size_pt=14):
 def add_code_block(doc, code_text, keep_together=True):
     p = doc.add_paragraph(style="RGR_Code")
     p.paragraph_format.keep_together = keep_together
-    pPr = p._p.get_or_add_pPr()
-    shd = parse_xml(f'<w:shd {nsdecls("w")} w:val="clear" w:color="auto" w:fill="F5F7FA"/>')
-    pBdr = parse_xml(
-        f'<w:pBdr {nsdecls("w")}>'
-        '<w:top w:val="single" w:sz="4" w:space="3" w:color="CFD8DC"/>'
-        '<w:left w:val="single" w:sz="12" w:space="6" w:color="455A64"/>'
-        '<w:bottom w:val="single" w:sz="4" w:space="3" w:color="CFD8DC"/>'
-        '<w:right w:val="single" w:sz="4" w:space="3" w:color="CFD8DC"/>'
-        "</w:pBdr>"
-    )
-    pPr.append(pBdr)
-    pPr.append(shd)
 
     lines = code_text.strip("\n").splitlines()
     for i, line in enumerate(lines):
@@ -321,22 +310,22 @@ def add_code_block(doc, code_text, keep_together=True):
 def add_table(doc, caption, headers, rows, col_widths_mm=None, font_pt=10.0):
     cap_p = doc.add_paragraph(style="RGR_TableCaption")
     rc = cap_p.add_run(caption)
-    set_font_tnr(rc, size_pt=12, italic=True)
+    set_font_tnr(rc, size_pt=14, bold=False, italic=False)
 
     tbl = doc.add_table(rows=1 + len(rows), cols=len(headers))
     tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
     tbl.autofit = False
 
-    # Borders & compact cell margins
+    # Звичайна класична таблиця: тонкі чорні межі, без заливки та декоративних стилів
     tblPr = tbl._tbl.tblPr
     borders = parse_xml(
         f'<w:tblBorders {nsdecls("w")}>'
-        '<w:top w:val="single" w:sz="6" w:space="0" w:color="37474F"/>'
-        '<w:left w:val="single" w:sz="6" w:space="0" w:color="37474F"/>'
-        '<w:bottom w:val="single" w:sz="6" w:space="0" w:color="37474F"/>'
-        '<w:right w:val="single" w:sz="6" w:space="0" w:color="37474F"/>'
-        '<w:insideH w:val="single" w:sz="4" w:space="0" w:color="90A4AE"/>'
-        '<w:insideV w:val="single" w:sz="4" w:space="0" w:color="90A4AE"/>'
+        '<w:top w:val="single" w:sz="4" w:space="0" w:color="000000"/>'
+        '<w:left w:val="single" w:sz="4" w:space="0" w:color="000000"/>'
+        '<w:bottom w:val="single" w:sz="4" w:space="0" w:color="000000"/>'
+        '<w:right w:val="single" w:sz="4" w:space="0" w:color="000000"/>'
+        '<w:insideH w:val="single" w:sz="4" w:space="0" w:color="000000"/>'
+        '<w:insideV w:val="single" w:sz="4" w:space="0" w:color="000000"/>'
         "</w:tblBorders>"
     )
     cellMar = parse_xml(
@@ -354,7 +343,7 @@ def add_table(doc, caption, headers, rows, col_widths_mm=None, font_pt=10.0):
         total_mm = 175.0
         col_widths_mm = [total_mm / len(headers)] * len(headers)
 
-    # Header row
+    # Header row (без кольорової заливки)
     hdr_row = tbl.rows[0]
     trPr = hdr_row._tr.get_or_add_trPr()
     trPr.append(OxmlElement("w:tblHeader"))
@@ -363,8 +352,6 @@ def add_table(doc, caption, headers, rows, col_widths_mm=None, font_pt=10.0):
         cell = hdr_row.cells[ci]
         cell.width = Mm(col_widths_mm[ci])
         cell.vertical_alignment = WD_ALIGN_VERTICAL.CENTER
-        tcPr = cell._tc.get_or_add_tcPr()
-        tcPr.append(parse_xml(f'<w:shd {nsdecls("w")} w:val="clear" w:color="auto" w:fill="E8EEF5"/>'))
         p = cell.paragraphs[0]
         p.alignment = WD_ALIGN_PARAGRAPH.CENTER
         p.paragraph_format.first_line_indent = Cm(0)
@@ -420,7 +407,7 @@ def add_side_by_side_figures(doc, img_path_left, img_path_right, caption, each_w
 
     p_cap = doc.add_paragraph(style="RGR_FigCaption")
     rc = p_cap.add_run(caption)
-    set_font_tnr(rc, size_pt=12, italic=True)
+    set_font_tnr(rc, size_pt=14, bold=False, italic=False)
 
 
 def add_figure(doc, img_path, caption, width_mm=IMG_WIDTH_SCREENSHOT_MM):
@@ -433,15 +420,15 @@ def add_figure(doc, img_path, caption, width_mm=IMG_WIDTH_SCREENSHOT_MM):
     p_img = doc.add_paragraph()
     p_img.alignment = WD_ALIGN_PARAGRAPH.CENTER
     p_img.paragraph_format.first_line_indent = Cm(0)
-    p_img.paragraph_format.space_before = Pt(2)
-    p_img.paragraph_format.space_after = Pt(1)
+    p_img.paragraph_format.space_before = Pt(3)
+    p_img.paragraph_format.space_after = Pt(2)
     p_img.paragraph_format.keep_with_next = True
     p_img.add_run().add_picture(buf, width=Mm(width_mm))
 
     p_cap = doc.add_paragraph(style="RGR_FigCaption")
-    p_cap.paragraph_format.space_after = Pt(3)
+    p_cap.paragraph_format.space_after = Pt(5)
     rc = p_cap.add_run(caption)
-    set_font_tnr(rc, size_pt=12, italic=True)
+    set_font_tnr(rc, size_pt=14, bold=False, italic=False)
 
 
 def add_toc_page(doc):
@@ -502,7 +489,7 @@ def build_intro(doc):
         "Об’єкт аудиту визначено індивідуальним завданням (Варіант 6). Як цільову систему "
         "використано відкритий навчальний вразливий вебзастосунок `NetSPI/django.nV` (система "
         "керування проєктами і задачами Task Manager), розгорнутий виключно у власному "
-        "ізольованому контейнерному середовищі. Вихідні параметри варіанта наведено в табл. 0.1.",
+        "ізольованому контейнерному середовищі. Вихідні параметри варіанта наведено в таблиці 0.1.",
     )
 
     add_table(
@@ -573,7 +560,7 @@ def build_section1(doc):
         "Для безпечного дослідження застосунок контейнеризовано (`Dockerfile`, `docker-compose.yml`): "
         "порт опубліковано строго на `127.0.0.1:8000:8000`, процес працює під користувачем "
         "`10001:10001` із вилученими привілеями ядра (`cap_drop: [ALL]`, `no-new-privileges:true`). "
-        "Працездатність розгорнутого стенда підтверджено на рис. 1.1.",
+        "Працездатність розгорнутого стенда підтверджено на рисунку 1.1.",
     )
 
     add_figure(
@@ -586,8 +573,8 @@ def build_section1(doc):
     add_p(
         doc,
         "Інвентаризацію інформаційних та сервісних активів системи за тріадою конфіденційність / "
-        "цілісність / доступність (К/Ц/Д: В – висока, С – середня, Н – низька) наведено в табл. 1.1, "
-        "а формалізовані профілі порушника N = <M, Q, R, A, D> – у табл. 1.2.",
+        "цілісність / доступність (К/Ц/Д: В – висока, С – середня, Н – низька) наведено в таблиці 1.1, "
+        "а формалізовані профілі порушника N = <M, Q, R, A, D> – у таблиці 1.2.",
     )
 
     add_table(
@@ -624,7 +611,7 @@ def build_section1(doc):
     add_p(
         doc,
         "Декомпозицію системи на рівні DFD-1 (4 зовнішні сутності `E1`–`E4`, 4 процеси `P1`–`P4`, "
-        "3 сховища даних `D1`–`D3` та 23 спрямовані потоки даних) зображено на рис. 1.2 (вихідний "
+        "3 сховища даних `D1`–`D3` та 23 спрямовані потоки даних) зображено на рисунку 1.2 (вихідний "
         "опис у нотації Mermaid наведено в Додатку А).",
     )
 
@@ -650,7 +637,7 @@ def build_section1(doc):
         doc,
         "За схемою STRIDE-per-element для 4 зовнішніх сутностей, 4 процесів, 3 сховищ і 23 потоків "
         "загальна кількість базових гіпотез становить N = 2*4 + 6*4 + 4*3 + 3*23 = 113. Після "
-        "відсіювання неактуальних сценаріїв сформовано реєстр із 16 конкретних загроз (табл. 1.3) "
+        "відсіювання неактуальних сценаріїв сформовано реєстр із 16 конкретних загроз (таблиця 1.3) "
         "з акцентом на профіль контролю доступу (категорія E та суміжні витоки категорії I).",
     )
 
@@ -684,9 +671,9 @@ def build_section1(doc):
     add_p(
         doc,
         "Кількісну базову оцінку CVSS v3.1 розраховано калькулятором `tools/cvss.py` і доповнено "
-        "якісною матрицею ризику R = P * I (табл. 1.4). Із 16 загроз 12 мають оцінку CVSS >= 7.0 "
+        "якісною матрицею ризику R = P * I (таблиця 1.4). Із 16 загроз 12 мають оцінку CVSS >= 7.0 "
         "(5 критичних із балом 9.1–9.8 та 7 високих із балом 7.4–8.8). Рішення з оброблення "
-        "ризиків за чотирма стратегіями ISO/IEC 27005 зведено в табл. 1.5.",
+        "ризиків за чотирма стратегіями ISO/IEC 27005 зведено в таблиці 1.5.",
     )
 
     add_table(
@@ -738,24 +725,20 @@ def build_section1(doc):
             ["R-16 (T-16, 5.3)", "Прийняти (стенд)", "У локальному контейнері трафік не виходить за `localhost`; для промислового середовища – увімкнути `EMAIL_USE_TLS = True`", "Прийнятний"],
         ],
         col_widths_mm=[28, 25, 97, 25],
-        font_pt=9.0,
+        font_pt=8.4,
     )
 
     add_p(
         doc,
         "Для найкритичнішої цілі порушника – повного захоплення адміністративного контролю над "
-        "системою (актив `A1`) – побудовано дерево атак з оцінкою трудовитрат у людино-годинах:",
+        "системою (актив `A1`) – побудовано дерево атак з оцінкою трудовитрат у людино-годинах (рисунок 1.3).",
     )
 
-    add_code_block(
+    add_figure(
         doc,
-        "Мета: Отримати адміністративний контроль над django.nV  [C_root = min(1.0; 1.5; 2.0; 4.0) = 1.0 год]\n"
-        "OR\n"
-        "+-- [Гілка 1, T-02] Реєстрація суперкористувача через Mass Assignment у UserForm  [C = 1.0 год] <-- НАЙДЕШЕВШИЙ ШЛЯХ\n"
-        "|   AND: виявити незахищені поля auth.User (0.5 год) + POST /register/ із привілейованими прапорцями (0.5 год)\n"
-        "+-- [Гілка 2, T-03] Перезапис пароля адміністратора через IDOR у /profile/1 без сесії та CSRF  [C = 1.5 год]\n"
-        "+-- [Гілка 3, T-01] Додавання власного акаунта до admin_g через незахищений POST /manage_groups/  [C = 2.0 год]\n"
-        "+-- [Гілка 4, T-09] Підробка signed_cookies або RCE (Pickle) за відомим SECRET_KEY із settings.py  [C = 4.0 год]",
+        ATTACK_TREE_PNG,
+        "Рисунок 1.3 – Дерево атак для мети «Отримати адміністративний контроль над django.nV»",
+        width_mm=155,
     )
 
     add_p(
@@ -775,7 +758,7 @@ def build_section2(doc):
         doc,
         "Для відтворюваного автоматизованого аналізу базової версії коду (тег `baseline-vulnerable`) "
         "та подальшої перевірки після виправлень сформовано ізольований інструментальний образ "
-        "`rgr-scanners:latest` із фіксованими версіями сканерів і окремий контейнер `Gitleaks` (табл. 2.1).",
+        "`rgr-scanners:latest` із фіксованими версіями сканерів і окремий контейнер `Gitleaks` (таблиця 2.1).",
     )
 
     add_table(
@@ -822,7 +805,7 @@ def build_section2(doc):
     add_p(
         doc,
         "Кількісний підсумок сканування базової збірки та ручної верифікації кожного спрацювання "
-        "подано в табл. 2.2. Загалом зафіксовано 57 спрацювань SAST і пошуку секретів (47 істинних "
+        "подано в таблиці 2.2. Загалом зафіксовано 57 спрацювань SAST і пошуку секретів (47 істинних "
         "TP, 8 хибних FP та 2 дублікати між правилами), а також 29 записів CVE для єдиної прямої "
         "залежності `Django==1.8.3` (підтримку припинено у квітні 2018 р.), зафіксованої у SBOM.",
     )
@@ -850,13 +833,13 @@ def build_section2(doc):
         "Unicode-колізію скидання пароля, `CVE-2015-8213` – витік налаштувань через шаблонний фільтр, "
         "`CVE-2016-6186` – XSS у `/admin/`, `CVE-2017-7233` – Open Redirect/CSRF). Решта 15 записів OSV "
         "стосуються компонентів PostgreSQL або класів новіших гілок Django і відхилені як контекстні FP. "
-        "Консолідовану таблицю ручного тріажу всіх груп знахідок наведено в табл. 2.3.",
+        "Консолідовану таблицю ручного тріажу всіх груп знахідок наведено в таблиці 2.3.",
     )
 
     add_table(
         doc,
         "Таблиця 2.3 – Консолідована таблиця тріажу знахідок автоматизованого аналізу",
-        ["ID", "Інструмент / правило", "Локалізація (`app/taskManager/...`)", "К-сть", "Загроза / CWE", "Вердикт", "Обґрунтування тріажу"],
+        ["ID", "Інструмент / правило", "Локалізація (app/taskManager/...)", "К-сть", "Загроза / CWE", "Вердикт", "Обґрунтування тріажу"],
         [
             ["F-01", "Semgrep `user-modelform-exclude`", "`forms.py:71–75`", "1", "`T-02` / CWE-915", "TP", "`UserForm.Meta.exclude` пропускає `is_superuser` та `is_staff`"],
             ["F-02", "Semgrep `idor-unscoped-get`", "`views.py` (`download`, `project_*`, `task_*`, `note_*`)", "19", "`T-04,05,07` / CWE-639", "TP", "Прямі вибірки `.objects.get(pk=...)` без перевірки сесії та `users_assigned`"],
@@ -901,7 +884,7 @@ def build_section3(doc):
         "трьох обов’язкових умов принципу повного посередництва: 1) наявність перевірки автентифікації "
         "для всіх HTTP-методів; 2) перевірка функціональної ролі (RBAC) до виконання дії; "
         "3) об’єктна авторизація (перевірка власника або участі в `users_assigned` для захисту від IDOR). "
-        "Зведений реєстр 6 підтверджених вразливостей контролю доступу (`V-01`–`V-06`) наведено в табл. 3.1.",
+        "Зведений реєстр 6 підтверджених вразливостей контролю доступу (`V-01`–`V-06`) наведено в таблиці 3.1.",
     )
 
     add_table(
@@ -960,7 +943,7 @@ def build_section3(doc):
         "прив’язаний до системної моделі `auth.User` через чорний список `exclude = ['groups', "
         "'user_permissions', 'last_login', 'date_joined', 'is_active']`, у якому пропущено поля "
         "`is_superuser` та `is_staff`. Оскільки обробник `register` відкритий анонімно (`HTTP 200 OK`, "
-        "рис. 3.1) і викликає `user_form.save()` без скидання службових атрибутів, передавання "
+        "рисунок 3.1) і викликає `user_form.save()` без скидання службових атрибутів, передавання "
         "цих полів у формі створює обліковий запис суперкористувача (підтверджено тестом "
         "`test_v02_register_ignores_privileged_fields`: `AssertionError: True is not false`).",
     )
@@ -978,7 +961,12 @@ def build_section3(doc):
         "із `request.user.id` і в POST-гілці читає сирий `request.POST.get('password')`, викликаючи "
         "`user.set_password(...)`. На локальному стенді прямий анонімний запит `GET /taskManager/profile/1` "
         "без сесійної cookie повернув `HTTP 200 OK` із персональними даними та формою редагування "
-        "суперкористувача `admin` (`admin@tm.com`, рис. 3.2, ліворуч).",
+        "суперкористувача `admin` (`admin@tm.com`, рисунок 3.2).",
+    )
+    add_figure(
+        doc,
+        os.path.join(SCREENSHOTS_DIR, "v03.png"),
+        "Рисунок 3.2 – Підтвердження V-03: анонімний доступ до профілю адміністратора /taskManager/profile/1 (HTTP 200 OK)",
     )
 
     add_h3(doc, "3.2.4. Вразливість V-04: IDOR та GET-видалення у project_edit і project_delete (CWE-639, CVSS 9.1)")
@@ -989,14 +977,12 @@ def build_section3(doc):
         "перевірки сесії, ролі `project_managers` та участі в `users_assigned`, причому `project_delete` "
         "знищує проєкт навіть під час звичайного GET-запиту. На стенді анонімне звернення "
         "`GET /taskManager/1/edit_project/` повернуло `HTTP 200 OK` із повною формою редагування "
-        "проєкту `Default` (рис. 3.2, праворуч).",
+        "проєкту `Default` (рисунок 3.3).",
     )
-    add_side_by_side_figures(
+    add_figure(
         doc,
-        os.path.join(SCREENSHOTS_DIR, "v03.png"),
         os.path.join(SCREENSHOTS_DIR, "v04.png"),
-        "Рисунок 3.2 – Підтвердження IDOR (HTTP 200 OK без сесії): ліворуч – V-03 (/profile/1), праворуч – V-04 (/1/edit_project/)",
-        each_width_mm=83,
+        "Рисунок 3.3 – Підтвердження V-04: анонімне відкриття форми редагування чужого проєкту /taskManager/1/edit_project/",
     )
 
     add_h3(doc, "3.2.5. Вразливість V-05: IDOR при завантаженні файлів у download (CWE-639, CVSS 7.5)")
@@ -1006,7 +992,12 @@ def build_section3(doc):
         "(`views.py:206–217`) завантажує запис `File.objects.get(pk=file_id)` і читає файл із диска "
         "без перевірки автентифікації та належності користувача до `file.project.users_assigned`. "
         "На стенді навіть за відмови в перегляді сторінки проєкту прямий анонімний запит "
-        "`GET /taskManager/download/2/` повернув `HTTP 200 OK` і віддав вкладений файл проєкту (рис. 3.3, ліворуч).",
+        "`GET /taskManager/download/2/` повернув `HTTP 200 OK` і віддав вкладений файл проєкту (рисунок 3.4).",
+    )
+    add_figure(
+        doc,
+        os.path.join(SCREENSHOTS_DIR, "v05.png"),
+        "Рисунок 3.4 – Підтвердження V-05: несанкціоноване завантаження файлу проєкту через /taskManager/download/2/",
     )
 
     add_h3(doc, "3.2.6. Вразливість V-06: розкриття request.META на маршруті tm_settings (CWE-862, CVSS 7.5)")
@@ -1016,14 +1007,12 @@ def build_section3(doc):
         "`tm_settings` (`views.py:837–841`) повертає повний словник `request.META` будь-якому "
         "відвідувачу без перевірки `is_superuser`. Анонімний запит `GET /taskManager/settings/` "
         "на стенді повернув `HTTP 200 OK` і розкрив змінні середовища процесу контейнера, шляхи "
-        "`/app`, `/home/appuser` та параметри WSGI-оточення (рис. 3.3, праворуч).",
+        "`/app`, `/home/appuser` та параметри WSGI-оточення (рисунок 3.5).",
     )
-    add_side_by_side_figures(
+    add_figure(
         doc,
-        os.path.join(SCREENSHOTS_DIR, "v05.png"),
         os.path.join(SCREENSHOTS_DIR, "v06.png"),
-        "Рисунок 3.3 – Підтвердження витоку даних (HTTP 200 OK): ліворуч – V-05 (/download/2/), праворуч – V-06 (/settings/ request.META)",
-        each_width_mm=83,
+        "Рисунок 3.5 – Підтвердження V-06: анонімний доступ до /taskManager/settings/ із витоком request.META (HTTP 200 OK)",
     )
 
     add_p(
@@ -1045,7 +1034,7 @@ def build_section4(doc):
         "і нотатках (`T-07`) та критичних дефектів SAST/Secrets (`T-08`, `T-09`, `T-10`, `T-12`, "
         "`T-13`, `F-14`) у модулі `app/taskManager/views.py` реалізовано централізовані предикати "
         "авторизації `_is_admin(user)`, `_can_access_project(user, project)` і `_can_manage_project(user, project)` "
-        "(табл. 4.1).",
+        "(таблиця 4.1).",
     )
 
     add_table(
@@ -1101,13 +1090,13 @@ def build_section4(doc):
         "У файлі `app/taskManager/tests.py` розроблено 9 регресійних тестів `AccessControlRegressionTests` "
         "(повний код наведено в Додатку В), які перевіряють як блокування несанкціонованих дій для "
         "`V-01`–`V-06`, `T-07`, `T-09`/`T-12`, так і збереження штатної функціональності для "
-        "легітимних ролей. Порівняння прогонів `python manage.py test taskManager` наведено в табл. 4.2.",
+        "легітимних ролей. Порівняння прогонів `python manage.py test taskManager` наведено в таблиці 4.2.",
     )
 
     add_table(
         doc,
         "Таблиця 4.2 – Результати регресійних тестів безпеки «до» та «після» виправлень",
-        ["Тестовий метод (`AccessControlRegressionTests`)", "Перевірювана вимога", "До виправлень", "Після виправлень"],
+        ["Тестовий метод (AccessControlRegressionTests)", "Перевірювана вимога", "До виправлень", "Після виправлень"],
         [
             ["`test_v01_manage_groups_blocks_regular_user_post`", "Блокування POST у `manage_groups` від `team_member`", "FAIL (`200 != 403`)", "OK (`403 Forbidden`)"],
             ["`test_v01_manage_groups_allows_admin_post`", "Збереження штатної зміни груп адміністратором", "OK (`200 OK`)", "OK (`200 OK`)"],
@@ -1128,29 +1117,31 @@ def build_section4(doc):
         doc,
         "Контрольна перевірка перезібраного стенда в браузері підтвердила коректну роботу механізмів "
         "захисту: анонімні звернення до `/taskManager/settings/` і `/taskManager/profile/1` тепер "
-        "отримують `302 Found` із переадресацією на сторінку входу (рис. 4.1), а запит "
+        "отримують `302 Found` із переадресацією на сторінку входу (рисунки 4.1 та 4.2), а запит "
         "автентифікованого непривілейованого користувача до `/taskManager/settings/` блокується "
-        "відповіддю `403 Forbidden` (рис. 4.2).",
+        "відповіддю `403 Forbidden` (рисунок 4.3).",
     )
 
-    add_side_by_side_figures(
+    add_figure(
         doc,
         os.path.join(SCREENSHOTS_DIR, "after_302-1.png"),
+        "Рисунок 4.1 – Після виправлення: перенаправлення анонімного запиту /taskManager/settings/ на вхід (302 Found)",
+    )
+    add_figure(
+        doc,
         os.path.join(SCREENSHOTS_DIR, "after_302-2.png"),
-        "Рисунок 4.1 – Після виправлення: перенаправлення анонімних запитів на вхід (302 Found): ліворуч – /settings/, праворуч – /profile/1",
-        each_width_mm=83,
+        "Рисунок 4.2 – Після виправлення: блокування анонімного доступу до /taskManager/profile/1 (302 Found)",
     )
     add_figure(
         doc,
         os.path.join(SCREENSHOTS_DIR, "after_403.png"),
-        "Рисунок 4.2 – Після виправлення: відмова в доступі (403 Forbidden) непривілейованому користувачу на /taskManager/settings/",
-        width_mm=85,
+        "Рисунок 4.3 – Після виправлення: відмова в доступі (403 Forbidden) непривілейованому користувачу на /taskManager/settings/",
     )
 
     add_p(
         doc,
         "Результати повторного запуску всіх п’яти автоматизованих інструментів з ідентичними "
-        "конфігураціями зведено в табл. 4.3: кількість підтверджених істинних знахідок (TP) у "
+        "конфігураціями зведено в таблиці 4.3: кількість підтверджених істинних знахідок (TP) у "
         "прикладному коді та секретах зменшилася з 47 до 0 (−100%). Залишкові спрацювання Bandit (5 Low) "
         "і Semgrep (8 Warning) є виключно задокументованими хибнопозитивними випадками (очищення "
         "`reset_token = ''`, синтетичні паролі в `tests.py`, 4 вже захищені вибірки та шаблони з наявним `{% csrf_token %}`).",
@@ -1182,7 +1173,7 @@ def build_section5(doc):
         "прикладного рівня (`R-01`–`R-09`, `R-12`, `R-13`, `F-14`). Водночас у системі залишаються "
         "інфраструктурні та архітектурні ризики, головним із яких є застаріла версія фреймворку "
         "`Django 1.8.3` (14 застосовних CVE за даними `pip-audit`). Оновлений баланс ризиків "
-        "наведено в табл. 5.1, а пріоритезований план їх усунення за рівнями P1–P3 – у табл. 5.2.",
+        "наведено в таблиці 5.1, а пріоритезований план їх усунення за рівнями P1–P3 – у таблиці 5.2.",
     )
 
     add_table(
